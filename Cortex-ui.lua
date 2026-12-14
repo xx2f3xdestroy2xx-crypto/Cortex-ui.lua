@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
 local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
@@ -11,8 +12,9 @@ Library.__index = Library
 
 local LOGO_ASSET_ID = "rbxassetid://82536375002892"
 local KEY_FOLDER = "CortexUI/Keys"
+local CONFIG_FOLDER = "CortexUI/Configs"
 
-local Theme = {
+local DefaultTheme = {
 	SidebarBg = Color3.fromRGB(27, 30, 44),
 	TopBarBg = Color3.fromRGB(22, 24, 36),
 	CanvasBg = Color3.fromRGB(16, 18, 27),
@@ -28,6 +30,89 @@ local Theme = {
 	ToggleOn = Color3.fromRGB(115, 118, 255),
 	ToggleOff = Color3.fromRGB(56, 62, 84),
 }
+
+local ThemePresets = {
+	Cortex = DefaultTheme,
+	Ocean = {
+		SidebarBg = Color3.fromRGB(22, 29, 52),
+		TopBarBg = Color3.fromRGB(18, 24, 43),
+		CanvasBg = Color3.fromRGB(13, 18, 34),
+		CardBg = Color3.fromRGB(20, 27, 48),
+		CardHeader = Color3.fromRGB(26, 35, 60),
+		ControlBg = Color3.fromRGB(33, 44, 74),
+		TabActive = Color3.fromRGB(42, 56, 92),
+		Accent = Color3.fromRGB(56, 189, 248),
+		AccentSoft = Color3.fromRGB(99, 102, 241),
+		Text = Color3.fromRGB(238, 244, 255),
+		Muted = Color3.fromRGB(136, 154, 186),
+		Border = Color3.fromRGB(44, 59, 94),
+		ToggleOn = Color3.fromRGB(56, 189, 248),
+		ToggleOff = Color3.fromRGB(49, 61, 89),
+	},
+	Grape = {
+		SidebarBg = Color3.fromRGB(34, 25, 48),
+		TopBarBg = Color3.fromRGB(27, 20, 39),
+		CanvasBg = Color3.fromRGB(20, 15, 29),
+		CardBg = Color3.fromRGB(29, 22, 42),
+		CardHeader = Color3.fromRGB(38, 29, 54),
+		ControlBg = Color3.fromRGB(49, 38, 69),
+		TabActive = Color3.fromRGB(63, 48, 88),
+		Accent = Color3.fromRGB(168, 85, 247),
+		AccentSoft = Color3.fromRGB(217, 70, 239),
+		Text = Color3.fromRGB(248, 244, 255),
+		Muted = Color3.fromRGB(166, 152, 188),
+		Border = Color3.fromRGB(66, 51, 90),
+		ToggleOn = Color3.fromRGB(168, 85, 247),
+		ToggleOff = Color3.fromRGB(69, 57, 87),
+	},
+	Midnight = {
+		SidebarBg = Color3.fromRGB(23, 35, 44),
+		TopBarBg = Color3.fromRGB(18, 28, 36),
+		CanvasBg = Color3.fromRGB(13, 21, 28),
+		CardBg = Color3.fromRGB(20, 31, 40),
+		CardHeader = Color3.fromRGB(26, 40, 51),
+		ControlBg = Color3.fromRGB(34, 51, 65),
+		TabActive = Color3.fromRGB(43, 64, 80),
+		Accent = Color3.fromRGB(45, 212, 191),
+		AccentSoft = Color3.fromRGB(56, 189, 248),
+		Text = Color3.fromRGB(240, 249, 255),
+		Muted = Color3.fromRGB(138, 163, 178),
+		Border = Color3.fromRGB(45, 65, 80),
+		ToggleOn = Color3.fromRGB(45, 212, 191),
+		ToggleOff = Color3.fromRGB(52, 70, 84),
+	},
+	Blood = {
+		SidebarBg = Color3.fromRGB(38, 22, 26),
+		TopBarBg = Color3.fromRGB(30, 17, 20),
+		CanvasBg = Color3.fromRGB(22, 13, 15),
+		CardBg = Color3.fromRGB(33, 20, 23),
+		CardHeader = Color3.fromRGB(43, 26, 30),
+		ControlBg = Color3.fromRGB(56, 34, 39),
+		TabActive = Color3.fromRGB(72, 43, 50),
+		Accent = Color3.fromRGB(239, 68, 68),
+		AccentSoft = Color3.fromRGB(244, 63, 94),
+		Text = Color3.fromRGB(255, 244, 245),
+		Muted = Color3.fromRGB(178, 146, 152),
+		Border = Color3.fromRGB(74, 45, 52),
+		ToggleOn = Color3.fromRGB(239, 68, 68),
+		ToggleOff = Color3.fromRGB(74, 50, 55),
+	},
+}
+
+local function resolveTheme(rawTheme)
+	local base = DefaultTheme
+	if type(rawTheme) == "string" and ThemePresets[rawTheme] then
+		base = ThemePresets[rawTheme]
+	elseif type(rawTheme) == "table" then
+		base = rawTheme
+	end
+
+	local out = {}
+	for k, v in pairs(DefaultTheme) do
+		out[k] = (type(base) == "table" and base[k] ~= nil) and base[k] or v
+	end
+	return out
+end
 
 local function getParentGui()
 	local testFolder = Instance.new("Folder")
@@ -65,7 +150,7 @@ end
 
 local function addStroke(parent, color, thickness)
 	local s = Instance.new("UIStroke")
-	s.Color = color or Theme.Border
+	s.Color = color
 	s.Thickness = thickness or 1
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	s.Parent = parent
@@ -88,7 +173,7 @@ local function canUseFileSystem()
 	return (type(writefile) == "function") and (type(readfile) == "function") and (type(isfile) == "function")
 end
 
-local function ensureKeyFolder()
+local function ensureDir(folderPath)
 	if not canUseFileSystem() then
 		return
 	end
@@ -97,26 +182,34 @@ local function ensureKeyFolder()
 			if not isfolder("CortexUI") then
 				makefolder("CortexUI")
 			end
-			if not isfolder(KEY_FOLDER) then
-				makefolder(KEY_FOLDER)
+			if not isfolder(folderPath) then
+				makefolder(folderPath)
 			end
 		end)
 	end
 end
 
-local function sanitizeKeyFile(name)
-	local clean = string.gsub(tostring(name or "CortexKey"), "[^%w_%-]", "_")
+local function sanitizeName(name)
+	local clean = string.gsub(tostring(name or "Default"), "[^%w_%-]", "_")
 	if clean == "" then
-		clean = "CortexKey"
+		clean = "Default"
 	end
-	return KEY_FOLDER .. "/" .. clean .. ".txt"
+	return clean
+end
+
+local function sanitizeKeyFile(name)
+	return KEY_FOLDER .. "/" .. sanitizeName(name) .. ".txt"
+end
+
+local function sanitizeConfigFile(name)
+	return CONFIG_FOLDER .. "/" .. sanitizeName(name) .. ".json"
 end
 
 local function saveSavedKey(fileName, keyStr)
 	if not canUseFileSystem() then
 		return
 	end
-	ensureKeyFolder()
+	ensureDir(KEY_FOLDER)
 	pcall(writefile, sanitizeKeyFile(fileName), tostring(keyStr or ""))
 end
 
@@ -196,7 +289,7 @@ local function createInputHub()
 	}
 end
 
-local function pushNotify(holder, titleStr, msgStr, duration)
+local function pushNotify(holder, Theme, titleStr, msgStr, duration)
 	local dur = tonumber(duration) or 2.8
 	local msgText = tostring(msgStr or "")
 	local extraHeight = math.clamp(math.floor(#msgText / 30) * 12, 0, 28)
@@ -243,8 +336,27 @@ local function pushNotify(holder, titleStr, msgStr, duration)
 	end)
 end
 
+local function serializeColor(c)
+	return {
+		r = math.floor((c.R * 255) + 0.5),
+		g = math.floor((c.G * 255) + 0.5),
+		b = math.floor((c.B * 255) + 0.5),
+	}
+end
+
+local function deserializeColor(t)
+	if type(t) ~= "table" then
+		return nil
+	end
+	local r = tonumber(t.r) or 255
+	local g = tonumber(t.g) or 255
+	local b = tonumber(t.b) or 255
+	return Color3.fromRGB(math.clamp(r, 0, 255), math.clamp(g, 0, 255), math.clamp(b, 0, 255))
+end
+
 function Library:CreateWindow(opts)
 	opts = opts or {}
+	local Theme = resolveTheme(opts.Theme)
 	local brandTitle = opts.Title or "CORTEX"
 	local subRank = opts.SubTitle or "LUAU UI"
 	local desiredSize = opts.Size or UDim2.fromOffset(540, 340)
@@ -257,6 +369,7 @@ function Library:CreateWindow(opts)
 	end
 
 	local hub = createInputHub()
+	local flags = {}
 
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "CortexTwoColUI"
@@ -613,11 +726,95 @@ function Library:CreateWindow(opts)
 	end
 
 	function window:Notify(titleStr, msgStr, duration)
-		pushNotify(notifyHolder, titleStr, msgStr, duration)
+		pushNotify(notifyHolder, Theme, titleStr, msgStr, duration)
 	end
 
 	function window:Destroy()
 		gui:Destroy()
+	end
+
+	function window:SaveConfig(cfgName)
+		if not canUseFileSystem() then
+			pushNotify(notifyHolder, Theme, "Config", "Executor không hỗ trợ ghi file.", 2.5)
+			return false
+		end
+		ensureDir(CONFIG_FOLDER)
+		local payload = {}
+		for flagKey, entry in pairs(flags) do
+			if type(entry.Get) == "function" then
+				local val = entry.Get()
+				if typeof(val) == "Color3" then
+					payload[flagKey] = { __type = "Color3", value = serializeColor(val) }
+				else
+					payload[flagKey] = val
+				end
+			end
+		end
+		local ok, encoded = pcall(HttpService.JSONEncode, HttpService, payload)
+		if not ok then
+			pushNotify(notifyHolder, Theme, "Config", "Lỗi mã hóa JSON cấu hình.", 2.5)
+			return false
+		end
+		local wOk = pcall(writefile, sanitizeConfigFile(cfgName or brandTitle), encoded)
+		if wOk then
+			pushNotify(notifyHolder, Theme, "Config", "Đã lưu cấu hình: " .. sanitizeName(cfgName or brandTitle), 2.5)
+			return true
+		end
+		return false
+	end
+
+	function window:LoadConfig(cfgName)
+		if not canUseFileSystem() then
+			pushNotify(notifyHolder, Theme, "Config", "Executor không hỗ trợ đọc file.", 2.5)
+			return false
+		end
+		local path = sanitizeConfigFile(cfgName or brandTitle)
+		local ok, exists = pcall(isfile, path)
+		if not (ok and exists) then
+			pushNotify(notifyHolder, Theme, "Config", "Chưa có file cấu hình nào để tải.", 2.5)
+			return false
+		end
+		local rOk, raw = pcall(readfile, path)
+		if not (rOk and type(raw) == "string" and raw ~= "") then
+			return false
+		end
+		local dOk, decoded = pcall(HttpService.JSONDecode, HttpService, raw)
+		if not (dOk and type(decoded) == "table") then
+			return false
+		end
+		for flagKey, savedVal in pairs(decoded) do
+			local entry = flags[flagKey]
+			if entry and type(entry.Set) == "function" then
+				if type(savedVal) == "table" and savedVal.__type == "Color3" then
+					local col = deserializeColor(savedVal.value)
+					if col then
+						entry:Set(col)
+					end
+				else
+					entry:Set(savedVal)
+				end
+			end
+		end
+		pushNotify(notifyHolder, Theme, "Config", "Đã áp dụng cấu hình: " .. sanitizeName(cfgName or brandTitle), 2.5)
+		return true
+	end
+
+	function window:ClearConfig(cfgName)
+		if not canUseFileSystem() then
+			return false
+		end
+		local path = sanitizeConfigFile(cfgName or brandTitle)
+		local ok, exists = pcall(isfile, path)
+		if ok and exists then
+			if type(delfile) == "function" then
+				pcall(delfile, path)
+			else
+				pcall(writefile, path, "{}")
+			end
+			pushNotify(notifyHolder, Theme, "Config", "Đã xóa file cấu hình.", 2.5)
+			return true
+		end
+		return false
 	end
 
 	function window:AddGroupLabel(text)
@@ -819,10 +1016,16 @@ function Library:CreateWindow(opts)
 
 			local secApi = {}
 
+			local function registerFlag(flagName, apiObj)
+				if type(flagName) == "string" and flagName ~= "" then
+					flags[flagName] = apiObj
+				end
+			end
+
 			function secApi:AddToggle(opt)
 				opt = opt or {}
 				local labelText = opt.Name or "Toggle"
-				local state = opt.Default or false
+				local state = opt.Default == true
 				local cb = opt.Callback or function(_) end
 
 				local row = Instance.new("Frame")
@@ -857,7 +1060,7 @@ function Library:CreateWindow(opts)
 				addCorner(knob, 6)
 
 				local function applyState(v, fire)
-					state = v
+					state = (v == true)
 					tween(pill, 0.14, { BackgroundColor3 = state and Theme.ToggleOn or Theme.ToggleOff })
 					tween(knob, 0.14, {
 						Position = state and UDim2.new(1, -14, 0.5, -6) or UDim2.new(0, 2, 0.5, -6),
@@ -871,10 +1074,12 @@ function Library:CreateWindow(opts)
 					applyState(not state, true)
 				end)
 
-				return {
+				local api = {
 					Set = function(_, v) applyState(v, true) end,
 					Get = function() return state end,
 				}
+				registerFlag(opt.Flag, api)
+				return api
 			end
 
 			function secApi:AddSlider(opt)
@@ -933,14 +1138,20 @@ function Library:CreateWindow(opts)
 				thumb.Parent = track
 				addCorner(thumb, 5)
 
-				local function setFromX(x)
-					local rel = math.clamp((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
-					val = math.floor((minV + (maxV - minV) * rel) + 0.5)
+				local function setValue(newVal, fire)
+					val = math.clamp(math.floor((tonumber(newVal) or minV) + 0.5), minV, maxV)
 					local norm = (maxV == minV) and 0 or ((val - minV) / (maxV - minV))
 					fill.Size = UDim2.new(norm, 0, 1, 0)
 					thumb.Position = UDim2.new(norm, -5, 0.5, -5)
 					numLbl.Text = tostring(val)
-					pcall(cb, val)
+					if fire then
+						pcall(cb, val)
+					end
+				end
+
+				local function setFromX(x)
+					local rel = math.clamp((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
+					setValue(minV + (maxV - minV) * rel, true)
 				end
 
 				hub.BindDrag(track, function(pos)
@@ -948,6 +1159,13 @@ function Library:CreateWindow(opts)
 				end, function(pos)
 					setFromX(pos.X)
 				end)
+
+				local api = {
+					Set = function(_, v) setValue(v, true) end,
+					Get = function() return val end,
+				}
+				registerFlag(opt.Flag, api)
+				return api
 			end
 
 			function secApi:AddDropdown(opt)
@@ -988,9 +1206,7 @@ function Library:CreateWindow(opts)
 				addStroke(selBtn, Theme.Border, 1)
 
 				local popupScroll = Instance.new("ScrollingFrame")
-				local itemCount = math.max(#items, 1)
-				local maxPopupHeight = math.min(itemCount * 23 + 6, 118)
-				popupScroll.Size = UDim2.fromOffset(140, maxPopupHeight)
+				popupScroll.Size = UDim2.fromOffset(140, 118)
 				popupScroll.BackgroundColor3 = Theme.CardHeader
 				popupScroll.ScrollBarThickness = 2
 				popupScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
@@ -1019,6 +1235,11 @@ function Library:CreateWindow(opts)
 					hub.ClearDropdown(closeMenu)
 				end
 
+				local function getPopupHeight()
+					local itemCount = math.max(#items, 1)
+					return math.min(itemCount * 23 + 6, 118)
+				end
+
 				local function openMenu()
 					hub.SetOpenDropdown(closeMenu)
 					open = true
@@ -1026,36 +1247,53 @@ function Library:CreateWindow(opts)
 					local absSize = selBtn.AbsoluteSize
 					local view = getViewportSize()
 					local menuW = math.max(absSize.X, 110)
+					local popH = getPopupHeight()
 					local posX = math.clamp(absPos.X, 6, math.max(6, view.X - menuW - 6))
 					local posY = absPos.Y + absSize.Y + 3
-					if posY + maxPopupHeight > view.Y - 6 then
-						posY = math.max(6, absPos.Y - maxPopupHeight - 3)
+					if posY + popH > view.Y - 6 then
+						posY = math.max(6, absPos.Y - popH - 3)
 					end
-					popupScroll.Size = UDim2.fromOffset(menuW, maxPopupHeight)
+					popupScroll.Size = UDim2.fromOffset(menuW, popH)
 					popupScroll.Position = UDim2.fromOffset(posX, posY)
 					popupScroll.Visible = true
 				end
 
-				for _, item in ipairs(items) do
-					local optBtn = Instance.new("TextButton")
-					optBtn.Size = UDim2.new(1, 0, 0, 20)
-					optBtn.BackgroundColor3 = Theme.ControlBg
-					optBtn.Text = tostring(item)
-					optBtn.TextColor3 = Theme.Text
-					optBtn.TextSize = 10
-					optBtn.Font = Enum.Font.Gotham
-					optBtn.TextTruncate = Enum.TextTruncate.AtEnd
-					optBtn.ZIndex = 17
-					optBtn.Parent = popupScroll
-					addCorner(optBtn, 4)
-
-					optBtn.MouseButton1Click:Connect(function()
-						chosen = item
-						selBtn.Text = "  " .. tostring(chosen) .. "   v"
-						closeMenu()
+				local function setChoice(newVal, fire)
+					chosen = newVal
+					selBtn.Text = "  " .. tostring(chosen) .. "   v"
+					if fire then
 						pcall(cb, chosen)
-					end)
+					end
 				end
+
+				local function rebuildOptions(newList)
+					items = newList or {}
+					for _, child in ipairs(popupScroll:GetChildren()) do
+						if child:IsA("TextButton") then
+							child:Destroy()
+						end
+					end
+					for _, item in ipairs(items) do
+						local optBtn = Instance.new("TextButton")
+						optBtn.Size = UDim2.new(1, 0, 0, 20)
+						optBtn.BackgroundColor3 = Theme.ControlBg
+						optBtn.Text = tostring(item)
+						optBtn.TextColor3 = Theme.Text
+						optBtn.TextSize = 10
+						optBtn.Font = Enum.Font.Gotham
+						optBtn.TextTruncate = Enum.TextTruncate.AtEnd
+						optBtn.ZIndex = 17
+						optBtn.Parent = popupScroll
+						addCorner(optBtn, 4)
+
+						optBtn.MouseButton1Click:Connect(function()
+							setChoice(item, true)
+							closeMenu()
+						end)
+					end
+				end
+
+				rebuildOptions(items)
 
 				selBtn.MouseButton1Click:Connect(function()
 					if open then
@@ -1064,13 +1302,26 @@ function Library:CreateWindow(opts)
 						openMenu()
 					end
 				end)
+
+				local api = {
+					Set = function(_, v) setChoice(v, true) end,
+					Get = function() return chosen end,
+					Refresh = function(_, newList, newDefault)
+						rebuildOptions(newList)
+						if newDefault ~= nil then
+							setChoice(newDefault, false)
+						end
+					end,
+				}
+				registerFlag(opt.Flag, api)
+				return api
 			end
 
 			function secApi:AddInput(opt)
 				opt = opt or {}
 				local labelText = opt.Name or "Input"
 				local placeholder = opt.Placeholder or "Enter value..."
-				local defaultVal = opt.Default or ""
+				local currentText = tostring(opt.Default or "")
 				local cb = opt.Callback or function(_) end
 
 				local wrap = Instance.new("Frame")
@@ -1093,7 +1344,7 @@ function Library:CreateWindow(opts)
 				box.Size = UDim2.new(1, 0, 0, 24)
 				box.Position = UDim2.new(0, 0, 0, 17)
 				box.BackgroundColor3 = Theme.ControlBg
-				box.Text = tostring(defaultVal)
+				box.Text = currentText
 				box.PlaceholderText = tostring(placeholder)
 				box.PlaceholderColor3 = Theme.Muted
 				box.TextColor3 = Theme.Text
@@ -1110,9 +1361,212 @@ function Library:CreateWindow(opts)
 				pad.PaddingRight = UDim.new(0, 6)
 				pad.Parent = box
 
+				local function setInput(v, fire)
+					currentText = tostring(v or "")
+					box.Text = currentText
+					if fire then
+						pcall(cb, currentText)
+					end
+				end
+
 				box.FocusLost:Connect(function()
-					pcall(cb, box.Text)
+					setInput(box.Text, true)
 				end)
+
+				local api = {
+					Set = function(_, v) setInput(v, true) end,
+					Get = function() return currentText end,
+				}
+				registerFlag(opt.Flag, api)
+				return api
+			end
+
+			function secApi:AddKeybind(opt)
+				opt = opt or {}
+				local labelText = opt.Name or "Keybind"
+				local keyCodeName = tostring(opt.Default or "RightShift")
+				local cb = opt.Callback or function(_) end
+
+				local row = Instance.new("Frame")
+				row.Size = UDim2.new(1, 0, 0, 24)
+				row.BackgroundTransparency = 1
+				row.Parent = body
+
+				local lbl = Instance.new("TextLabel")
+				lbl.Size = UDim2.new(1, -78, 1, 0)
+				lbl.BackgroundTransparency = 1
+				lbl.Text = labelText
+				lbl.TextColor3 = Theme.Text
+				lbl.TextSize = 11
+				lbl.Font = Enum.Font.GothamSemibold
+				lbl.TextXAlignment = Enum.TextXAlignment.Left
+				lbl.TextTruncate = Enum.TextTruncate.AtEnd
+				lbl.Parent = row
+
+				local bindBtn = Instance.new("TextButton")
+				bindBtn.Size = UDim2.fromOffset(72, 20)
+				bindBtn.Position = UDim2.new(1, -72, 0.5, -10)
+				bindBtn.BackgroundColor3 = Theme.ControlBg
+				bindBtn.Text = keyCodeName
+				bindBtn.TextColor3 = Theme.Text
+				bindBtn.TextSize = 10
+				bindBtn.Font = Enum.Font.GothamBold
+				bindBtn.TextTruncate = Enum.TextTruncate.AtEnd
+				bindBtn.Parent = row
+				addCorner(bindBtn, 5)
+				addStroke(bindBtn, Theme.Border, 1)
+
+				local listening = false
+
+				local function setKey(newName)
+					keyCodeName = tostring(newName or "RightShift")
+					bindBtn.Text = keyCodeName
+				end
+
+				bindBtn.MouseButton1Click:Connect(function()
+					listening = true
+					bindBtn.Text = "..."
+				end)
+
+				UserInputService.InputBegan:Connect(function(input, gameProcessed)
+					if listening then
+						if input.UserInputType == Enum.UserInputType.Keyboard then
+							listening = false
+							setKey(input.KeyCode.Name)
+						end
+						return
+					end
+					if not gameProcessed and input.UserInputType == Enum.UserInputType.Keyboard then
+						if input.KeyCode.Name == keyCodeName then
+							pcall(cb, keyCodeName)
+						end
+					end
+				end)
+
+				local api = {
+					Set = function(_, v) setKey(v) end,
+					Get = function() return keyCodeName end,
+				}
+				registerFlag(opt.Flag, api)
+				return api
+			end
+
+			function secApi:AddColorPicker(opt)
+				opt = opt or {}
+				local labelText = opt.Name or "Color"
+				local currentColor = opt.Default or Theme.Accent
+				local cb = opt.Callback or function(_) end
+
+				local row = Instance.new("Frame")
+				row.Size = UDim2.new(1, 0, 0, 24)
+				row.BackgroundTransparency = 1
+				row.Parent = body
+
+				local lbl = Instance.new("TextLabel")
+				lbl.Size = UDim2.new(1, -44, 1, 0)
+				lbl.BackgroundTransparency = 1
+				lbl.Text = labelText
+				lbl.TextColor3 = Theme.Text
+				lbl.TextSize = 11
+				lbl.Font = Enum.Font.GothamSemibold
+				lbl.TextXAlignment = Enum.TextXAlignment.Left
+				lbl.TextTruncate = Enum.TextTruncate.AtEnd
+				lbl.Parent = row
+
+				local swatchBtn = Instance.new("TextButton")
+				swatchBtn.Size = UDim2.fromOffset(34, 18)
+				swatchBtn.Position = UDim2.new(1, -34, 0.5, -9)
+				swatchBtn.BackgroundColor3 = currentColor
+				swatchBtn.Text = ""
+				swatchBtn.Parent = row
+				addCorner(swatchBtn, 5)
+				addStroke(swatchBtn, Theme.Border, 1)
+
+				local palette = {
+					Color3.fromRGB(99, 102, 241),
+					Color3.fromRGB(139, 92, 246),
+					Color3.fromRGB(236, 72, 153),
+					Color3.fromRGB(239, 68, 68),
+					Color3.fromRGB(245, 158, 11),
+					Color3.fromRGB(34, 197, 94),
+					Color3.fromRGB(6, 182, 212),
+					Color3.fromRGB(241, 244, 252),
+				}
+
+				local pickerPopup = Instance.new("Frame")
+				pickerPopup.Size = UDim2.fromOffset(172, 64)
+				pickerPopup.BackgroundColor3 = Theme.CardHeader
+				pickerPopup.Visible = false
+				pickerPopup.ZIndex = 18
+				pickerPopup.Parent = popupLayer
+				addCorner(pickerPopup, 6)
+				addStroke(pickerPopup, Theme.Accent, 1)
+
+				local grid = Instance.new("UIGridLayout")
+				grid.CellSize = UDim2.fromOffset(34, 20)
+				grid.CellPadding = UDim2.fromOffset(6, 6)
+				grid.Parent = pickerPopup
+
+				local pad = Instance.new("UIPadding")
+				pad.PaddingTop = UDim.new(0, 7)
+				pad.PaddingLeft = UDim.new(0, 8)
+				pad.Parent = pickerPopup
+
+				local open = false
+				local function closePicker()
+					open = false
+					pickerPopup.Visible = false
+					hub.ClearDropdown(closePicker)
+				end
+
+				local function applyColor(col, fire)
+					currentColor = col
+					swatchBtn.BackgroundColor3 = currentColor
+					if fire then
+						pcall(cb, currentColor)
+					end
+				end
+
+				for _, col in ipairs(palette) do
+					local cBtn = Instance.new("TextButton")
+					cBtn.BackgroundColor3 = col
+					cBtn.Text = ""
+					cBtn.ZIndex = 19
+					cBtn.Parent = pickerPopup
+					addCorner(cBtn, 4)
+					addStroke(cBtn, Theme.Border, 1)
+
+					cBtn.MouseButton1Click:Connect(function()
+						applyColor(col, true)
+						closePicker()
+					end)
+				end
+
+				swatchBtn.MouseButton1Click:Connect(function()
+					if open then
+						closePicker()
+						return
+					end
+					hub.SetOpenDropdown(closePicker)
+					open = true
+					local absPos = swatchBtn.AbsolutePosition
+					local absSize = swatchBtn.AbsoluteSize
+					local view = getViewportSize()
+					local posX = math.clamp(absPos.X + absSize.X - 172, 6, math.max(6, view.X - 178))
+					local posY = absPos.Y + absSize.Y + 3
+					if posY + 64 > view.Y - 6 then
+						posY = math.max(6, absPos.Y - 67)
+					end
+					pickerPopup.Position = UDim2.fromOffset(posX, posY)
+					pickerPopup.Visible = true
+				end)
+
+				local api = {
+					Set = function(_, c) applyColor(c, true) end,
+					Get = function() return currentColor end,
+				}
+				registerFlag(opt.Flag, api)
+				return api
 			end
 
 			function secApi:AddButton(opt)
@@ -1204,6 +1658,7 @@ end
 
 function Library:CreateKeySystem(opts)
 	opts = opts or {}
+	local Theme = resolveTheme(opts.Theme)
 	local titleText = opts.Title or "CORTEX KEY"
 	local noteText = opts.Note or opts.Description or "Nhập key để mở giao diện."
 	local keyLink = opts.KeyLink or ""
@@ -1401,19 +1856,19 @@ function Library:CreateKeySystem(opts)
 	clearBtn.MouseButton1Click:Connect(function()
 		clearSavedKey(fileName)
 		keyBox.Text = ""
-		pushNotify(notifyHolder, "Key Cache", "Đã xóa key đã lưu trên máy.", 2.5)
+		pushNotify(notifyHolder, Theme, "Key Cache", "Đã xóa key đã lưu trên máy.", 2.5)
 	end)
 
 	getKeyBtn.MouseButton1Click:Connect(function()
 		if keyLink == "" then
-			pushNotify(notifyHolder, "Get Key", "Chưa cấu hình KeyLink.", 2.5)
+			pushNotify(notifyHolder, Theme, "Get Key", "Chưa cấu hình KeyLink.", 2.5)
 			return
 		end
 		if type(setclipboard) == "function" then
 			pcall(setclipboard, keyLink)
-			pushNotify(notifyHolder, "Get Key", "Đã copy link lấy key vào clipboard.", 3)
+			pushNotify(notifyHolder, Theme, "Get Key", "Đã copy link lấy key vào clipboard.", 3)
 		else
-			pushNotify(notifyHolder, "Get Key Link", keyLink, 4)
+			pushNotify(notifyHolder, Theme, "Get Key Link", keyLink, 4)
 		end
 	end)
 
@@ -1427,7 +1882,7 @@ function Library:CreateKeySystem(opts)
 			gui:Destroy()
 			pcall(onSuccess, entered)
 		else
-			pushNotify(notifyHolder, "Key Invalid", errMsg or "Key không hợp lệ.", 3)
+			pushNotify(notifyHolder, Theme, "Key Invalid", errMsg or "Key không hợp lệ.", 3)
 		end
 	end)
 end
